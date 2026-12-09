@@ -2,14 +2,18 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/WellWells/agentswap/internal/fsx"
+	"github.com/WellWells/agentswap/internal/store"
 	"github.com/WellWells/agentswap/internal/swap"
 	"github.com/WellWells/agentswap/internal/transfer"
 	"github.com/WellWells/agentswap/internal/ui"
@@ -180,12 +184,26 @@ func importAccounts(e Env, names []string, args []string) error {
 			total++
 			who := fmt.Sprintf("%s #%d", p.display, i+1)
 			email := who
+			key := ""
 			if id, err := m.P.Identify(en.Snapshot); err == nil {
 				email = ui.Clean(id.Email)
 				who = email
+				key = id.Key
 			}
 			if en.Alias != "" {
 				who = ui.Clean(en.Alias) + " <" + email + ">"
+			}
+			if key != "" {
+				r, err := m.S.Load()
+				if err != nil {
+					return err
+				}
+				if r.Index(key) >= 0 {
+					if !updateSaved(e, p, m, key, en.Snapshot, who) {
+						failed++
+					}
+					continue
+				}
 			}
 			if !adopt(e, m, en.Snapshot, en.Alias, who, email) {
 				failed++
@@ -219,6 +237,96 @@ func importAccounts(e Env, names []string, args []string) error {
 		return errors.New(l.T("importFileIncomplete", failed))
 	}
 	return nil
+}
+
+func updateSaved(e Env, p provider, m *swap.Manager, key string, raw []byte, who string) bool {
+	l := e.Lang
+	fail := func(err error) bool {
+		fmt.Fprintln(e.Stdout, l.T("importFailed", who, importReason(l, err)))
+		return false
+	}
+	saved, err := m.Snapshot(key)
+	same := err == nil && bytes.Equal(saved, raw)
+	st, err := m.Status()
+	if err != nil {
+		return fail(err)
+	}
+	wiped := !st.LiveOK && errors.Is(st.LiveErr, swap.ErrEmptyLogin) && st.Registry.Active == key
+	if same && !wiped {
+		fmt.Fprintln(e.Stdout, l.T("importSkipped", who))
+		return true
+	}
+	if st.LiveOK && st.Live.Key == key {
+		fmt.Fprintln(e.Stdout, l.T("importUpdateLive", who))
+		return true
+	}
+	i := st.Registry.Index(key)
+	if i < 0 {
+		return fail(store.ErrNotFound)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), usageTimeout)
+	defer cancel()
+	_, res, err := m.UsageOf(ctx, strconv.Itoa(i+1))
+	got, ok := res[key]
+	switch {
+	case ok && errors.Is(got.Err, swap.ErrUsageLoginExpired):
+		if same {
+			return fail(got.Err)
+		}
+		if replaced, ok := replaceSaved(e, m, key, raw, who, fail); !ok || !replaced {
+			return ok
+		}
+		if wiped {
+			return restoreLive(e, p, m, key, who, fail)
+		}
+	case ok && got.Err == nil && err == nil:
+		fmt.Fprintln(e.Stdout, l.T("importKeptValid", who))
+		if wiped {
+			return restoreLive(e, p, m, key, who, fail)
+		}
+	default:
+		reason := err
+		if ok && got.Err != nil {
+			reason = got.Err
+		}
+		if reason == nil {
+			reason = store.ErrNotFound
+		}
+		fmt.Fprintln(e.Stdout, l.T("importKeptUnknown", who, shortError(reason)))
+	}
+	return true
+}
+
+func replaceSaved(e Env, m *swap.Manager, key string, raw []byte, who string, fail func(error) bool) (bool, bool) {
+	l := e.Lang
+	switch err := m.ReplaceDead(key, raw); {
+	case errors.Is(err, swap.ErrNotDead):
+		fmt.Fprintln(e.Stdout, l.T("importKeptUnknown", who, shortError(err)))
+		return false, true
+	case errors.Is(err, swap.ErrUnverified):
+		fmt.Fprintln(e.Stdout, l.T("importFailed", who, l.T("importUpdateUnverified")))
+		return false, false
+	case err != nil:
+		return false, fail(err)
+	}
+	fmt.Fprintln(e.Stdout, l.T("importUpdated", who))
+	return true, true
+}
+
+func restoreLive(e Env, p provider, m *swap.Manager, key, who string, fail func(error) bool) bool {
+	r, err := m.S.Load()
+	if err != nil {
+		return fail(err)
+	}
+	q := strconv.Itoa(r.Index(key) + 1)
+	if err := closeRunning(e, "agentswap "+p.name, p, q); err != nil {
+		return fail(err)
+	}
+	if _, _, err := m.Switch(q); err != nil {
+		return fail(err)
+	}
+	fmt.Fprintln(e.Stdout, e.Lang.T("importRestoredLive", who))
+	return true
 }
 
 func readBundle(e Env, path string) (transfer.Bundle, bool, error) {

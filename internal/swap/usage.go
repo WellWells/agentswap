@@ -90,6 +90,7 @@ func (m *Manager) usage(ctx context.Context, all bool, q string) (Status, map[st
 		}
 		var jobs []usageJob
 		_, checksLogin := m.P.(SameLogin)
+		wiped := errors.Is(l.idErr, ErrEmptyLogin)
 		for _, a := range accounts {
 			active := l.ok() && a.Key == l.id.Key
 			if !all && !active {
@@ -99,13 +100,13 @@ func (m *Manager) usage(ctx context.Context, all bool, q string) (Status, map[st
 			if err != nil {
 				return err
 			}
-			if checksLogin && l.raw != nil && !l.ok() {
+			if checksLogin && l.raw != nil && !l.ok() && !wiped {
 				res := cache.result(m.now())
 				res.Err, res.Usage.Live = l.idErr, false
 				results[a.Key] = res
 				continue
 			}
-			if l.raw != nil && !l.ok() && a.Key == r.Active {
+			if l.raw != nil && !l.ok() && !wiped && a.Key == r.Active {
 				active = true
 			}
 			snap, err := m.savedSnapshot(r, a.Key)

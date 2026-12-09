@@ -10,9 +10,20 @@ import (
 	"github.com/WellWells/agentswap/internal/store"
 )
 
-var ErrRepairLive = errors.New("switch away from this account before repairing its saved login")
+var (
+	ErrRepairLive = errors.New("switch away from this account before repairing its saved login")
+	ErrNotDead    = errors.New("the saved login was not confirmed expired")
+)
 
 func (m *Manager) Repair(key string, raw []byte) error {
+	return m.repair(key, raw, false)
+}
+
+func (m *Manager) ReplaceDead(key string, raw []byte) error {
+	return m.repair(key, raw, true)
+}
+
+func (m *Manager) repair(key string, raw []byte, onlyDead bool) error {
 	return m.withLocks(func(r *store.Registry, _ func()) error {
 		if r.Index(key) < 0 {
 			return store.ErrNotFound
@@ -31,7 +42,9 @@ func (m *Manager) Repair(key string, raw []byte) error {
 		if err != nil {
 			return err
 		}
-		if l.idErr != nil {
+		if errors.Is(l.idErr, ErrEmptyLogin) {
+			l = live{}
+		} else if l.idErr != nil {
 			return l.idErr
 		}
 		if l.ok() && l.id.Key == key {
@@ -47,6 +60,14 @@ func (m *Manager) Repair(key string, raw []byte) error {
 		old, err := m.S.ReadSnapshot(key)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
+		}
+		dead := false
+		if old != nil {
+			c, err := m.readUsageCache(r.Accounts[r.Index(key)])
+			dead = err == nil && c.deadLogin(old)
+		}
+		if onlyDead && !dead {
+			return ErrNotDead
 		}
 		if v, ok := m.P.(interface {
 			SameLogin
@@ -64,6 +85,8 @@ func (m *Manager) Repair(key string, raw []byte) error {
 			}
 			known := old
 			if id, err := m.P.Identify(old); err != nil || id.Key != key {
+				known = nil
+			} else if dead {
 				known = nil
 			}
 			if err := v.CheckRepair(known, raw); err != nil {

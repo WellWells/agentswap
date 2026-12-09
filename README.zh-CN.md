@@ -159,7 +159,7 @@ agentswap export accounts.json   # 会要求输入两次密码
 agentswap import accounts.json   # 在另一台电脑上运行
 ```
 
-文件用你设置的密码加密（至少 8 个字符，输入时不会显示）。`cxswap export` 等各 agent 的命令只导出该 agent。另一台电脑上已保存的账号会跳过，当前登录的账号也不会被改动。导入后请删除文件。Codex 和 Claude Code 的 refresh token 会轮换，同一个账号在两台电脑同时使用，其中一台可能需要重新登录。
+文件用你设置的密码加密（至少 8 个字符，输入时不会显示）。`cxswap export` 等各 agent 的命令只导出该 agent。另一台电脑上已保存的账号仍有效就保留，登录已失效才换成文件里的；当前登录的账号不会被改动。导入后请删除文件。导出导入是用来搬家的。Codex 与 Claude Code 会自动更新登录（Claude 约每 8 小时、Codex 约每 10 天），每次更新都会让另一台电脑上的同一份登录失效。同一个账号要在两台电脑使用，请在每台各自登录（`cxswap login`、`ccswap login`）。Antigravity 的登录没有这个问题。
 
 ## 命令
 
@@ -183,7 +183,7 @@ agentswap import accounts.json   # 在另一台电脑上运行
 | `cxswap alias <account> [name]` | 设置别名，不给名称则清除 |
 | `cxswap rm <account>` | 移除已保存的账号（不会退出登录） |
 | `cxswap export <file>` | 把账号导出为用密码加密的文件；`--plain` 经两次确认后以明文写出 |
-| `cxswap import <file>` | 从导出文件导入账号，已保存的账号会跳过 |
+| `cxswap import <file>` | 从导出文件导入账号；已保存的账号只有登录失效时才会被替换 |
 | `agentswap status` | 一次显示所有 agent |
 | `agentswap export <file>`、`agentswap import <file>` | 一次处理所有 agent |
 | `agentswap lang [language]` | 英文（`en`）、繁体中文（`zh-TW`）或简体中文（`zh-CN`）；`auto` 跟随系统 |

@@ -129,6 +129,9 @@ func (p Provider) checkInactiveGrant(snap []byte) error {
 		return ErrActiveStale
 	}
 	liveID, err := p.Identify(live)
+	if errors.Is(err, swap.ErrEmptyLogin) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}

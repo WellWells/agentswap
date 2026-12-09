@@ -494,7 +494,7 @@ func (m *Manager) Switch(q string) (store.Account, bool, error) {
 		}
 		if l.ok() {
 			r.Previous = l.id.Key
-		} else if r.Active != "" {
+		} else if r.Active != "" && r.Active != out.Key {
 			r.Previous = r.Active
 		}
 		r.Active = out.Key
@@ -528,6 +528,19 @@ func (m *Manager) Snapshots() ([]Saved, error) {
 			}
 			out = append(out, Saved{Account: a, Raw: raw})
 		}
+		return m.S.Save(r)
+	})
+	return out, err
+}
+
+func (m *Manager) Snapshot(key string) ([]byte, error) {
+	var out []byte
+	err := m.withRegistry(false, func(r *store.Registry, l live) error {
+		raw, err := m.savedSnapshot(r, key)
+		if err != nil {
+			return err
+		}
+		out = raw
 		return m.S.Save(r)
 	})
 	return out, err

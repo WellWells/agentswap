@@ -159,7 +159,7 @@ agentswap export accounts.json   # asks for a passphrase twice
 agentswap import accounts.json   # on the other computer
 ```
 
-The file is encrypted with your passphrase (at least 8 characters, not shown as you type). `cxswap export` and the other agent commands export just that agent. Accounts already saved on the other computer are skipped, and the account signed in there is left alone. Delete the file once it has been imported. Codex and Claude Code refresh tokens rotate, so using the same account on two computers at once may sign one of them out.
+The file is encrypted with your passphrase (at least 8 characters, not shown as you type). `cxswap export` and the other agent commands export just that agent. Accounts already saved on the other computer are kept if they still work and replaced if their login has expired; the account signed in there is left alone. Delete the file once it has been imported. This is for moving accounts. Codex and Claude Code renew their logins on their own (Claude about every 8 hours, Codex about every 10 days), and each renewal signs out the same login on the other computer. To use an account on both computers, sign in on each one (`cxswap login`, `ccswap login`). Antigravity logins do not have this problem.
 
 ## Commands
 
@@ -183,7 +183,7 @@ Every agent has the same commands. `<account>` is the number from `list`, an ali
 | `cxswap alias <account> [name]` | set an alias, or clear it |
 | `cxswap rm <account>` | forget a saved account (it stays signed in) |
 | `cxswap export <file>` | save the accounts to a file encrypted with a passphrase; `--plain` writes it unencrypted after two confirmations |
-| `cxswap import <file>` | import accounts from an export file; accounts already saved are skipped |
+| `cxswap import <file>` | import accounts from an export file; saved accounts are replaced only if their login has expired |
 | `agentswap status` | all agents at once |
 | `agentswap export <file>`, `agentswap import <file>` | the same for all agents at once |
 | `agentswap lang [language]` | English (`en`), Traditional Chinese (`zh-TW`) or Simplified Chinese (`zh-CN`); `auto` follows the system |

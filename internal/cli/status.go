@@ -130,6 +130,8 @@ func viewError(err error) string {
 		return "active_token_expired"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
+	case errors.Is(err, swap.ErrEmptyLogin):
+		return "login_cleared"
 	default:
 		return "unavailable"
 	}
