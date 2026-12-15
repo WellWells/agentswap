@@ -511,19 +511,20 @@ func dispatch(e Env, prog string, p provider, m *swap.Manager, args []string) er
 	}
 }
 
-func stopRunning(e Env, prog string, p provider, m *swap.Manager, q string) error {
-	if len(p.procNames) == 0 {
-		return nil
-	}
+func stopRunning(e Env, prog string, p provider, m *swap.Manager, q string) (string, error) {
 	st, err := m.Status()
 	if err != nil {
-		return nil
+		return "", err
 	}
 	i, err := st.Registry.Find(q)
-	if err != nil || (st.LiveOK && st.Registry.Accounts[i].Key == st.Live.Key) {
-		return nil
+	if err != nil {
+		return "", err
 	}
-	return closeRunning(e, prog, p, q)
+	key := st.Registry.Accounts[i].Key
+	if len(p.procNames) == 0 || st.LiveOK && key == st.Live.Key {
+		return key, nil
+	}
+	return key, closeRunning(e, prog, p, q)
 }
 
 func closeRunning(e Env, prog string, p provider, q string) error {
@@ -566,10 +567,11 @@ func closeRunning(e Env, prog string, p provider, q string) error {
 }
 
 func doSwitch(e Env, prog string, p provider, m *swap.Manager, q string) error {
-	if err := stopRunning(e, prog, p, m, q); err != nil {
-		return err
+	key, err := stopRunning(e, prog, p, m, q)
+	if err != nil {
+		return withQuery(q, err)
 	}
-	a, changed, err := m.Switch(q)
+	a, changed, err := m.SwitchKey(key)
 	if err != nil {
 		return withQuery(q, err)
 	}

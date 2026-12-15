@@ -343,7 +343,7 @@ func windowKeys(cards []Card) []windowKey {
 func columns(cards []Card, o Options) []column {
 	var cols []column
 	for _, k := range windowKeys(cards) {
-		cols = append(cols, column{key: k, head: o.Lang.WindowTitle(k.minutes, k.label), name: o.Lang.WindowName(k.minutes)})
+		cols = append(cols, column{key: k, head: o.Lang.WindowTitle(k.minutes, Clean(k.label)), name: o.Lang.WindowName(k.minutes)})
 	}
 	slices.SortFunc(cols, func(a, b column) int {
 		if c := cmp.Compare(min(len(a.key.label), 1), min(len(b.key.label), 1)); c != 0 {
@@ -400,7 +400,7 @@ func table(group []Card, cols []column, lay layout, statusWidth, nameWidth, cell
 		if slices.Contains(has, col.key) {
 			head = col.head
 			if lay.split && col.key.label != "" {
-				head, label = col.name, col.key.label
+				head, label = col.name, Clean(col.key.label)
 			}
 		}
 		header += "  " + pad(head, col.width)

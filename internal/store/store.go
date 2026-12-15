@@ -202,7 +202,7 @@ func (s Store) Migrate() error {
 			return err
 		}
 		for _, e := range entries {
-			if !e.Type().IsRegular() || strings.HasPrefix(e.Name(), ".") {
+			if !e.Type().IsRegular() || strings.HasPrefix(e.Name(), ".") || filepath.Ext(e.Name()) != ".json" {
 				continue
 			}
 			p := filepath.Join(dir, e.Name())
@@ -245,6 +245,8 @@ func (s Store) Backup(prefix string, data []byte, keep int) error {
 		p = filepath.Join(dir, fmt.Sprintf("%s-%s-%02d.json", prefix, ts, i))
 		if _, err := os.Stat(p); errors.Is(err, os.ErrNotExist) {
 			break
+		} else if err != nil {
+			return err
 		}
 	}
 	if err := fsx.WriteAtomic(p, data, 0o600); err != nil {
@@ -256,11 +258,11 @@ func (s Store) Backup(prefix string, data []byte, keep int) error {
 	}
 	var mine []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), prefix+"-") {
+		if strings.HasPrefix(e.Name(), prefix+"-") && e.Name() != filepath.Base(p) {
 			mine = append(mine, e.Name())
 		}
 	}
-	for len(mine) > keep {
+	for len(mine) >= keep && len(mine) > 0 {
 		os.Remove(filepath.Join(dir, mine[0]))
 		mine = mine[1:]
 	}

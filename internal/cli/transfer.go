@@ -7,12 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/WellWells/agentswap/internal/fsx"
 	"github.com/WellWells/agentswap/internal/store"
 	"github.com/WellWells/agentswap/internal/swap"
 	"github.com/WellWells/agentswap/internal/transfer"
@@ -92,7 +92,10 @@ func exportAccounts(e Env, names []string, args []string) error {
 			return err
 		}
 	}
-	if err = fsx.WriteAtomic(path, data, 0o600); err != nil {
+	if err = writeNew(path, data); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return errors.New(l.T("exportExists", path))
+		}
 		return err
 	}
 	for _, line := range lines {
@@ -108,6 +111,27 @@ func exportAccounts(e Env, names []string, args []string) error {
 		fmt.Fprintln(e.Stdout, l.T("exportRotation"))
 	}
 	return nil
+}
+
+func writeNew(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(path)
+	}
+	return err
 }
 
 func confirmPlain(e Env) (bool, error) {
@@ -194,7 +218,7 @@ func importAccounts(e Env, names []string, args []string) error {
 				who = ui.Clean(en.Alias) + " <" + email + ">"
 			}
 			if key != "" {
-				r, err := m.S.Load()
+				r, err := m.Registry()
 				if err != nil {
 					return err
 				}
@@ -318,11 +342,10 @@ func restoreLive(e Env, p provider, m *swap.Manager, key, who string, fail func(
 	if err != nil {
 		return fail(err)
 	}
-	q := strconv.Itoa(r.Index(key) + 1)
-	if err := closeRunning(e, "agentswap "+p.name, p, q); err != nil {
+	if err := closeRunning(e, "agentswap "+p.name, p, strconv.Itoa(r.Index(key)+1)); err != nil {
 		return fail(err)
 	}
-	if _, _, err := m.Switch(q); err != nil {
+	if _, _, err := m.SwitchKey(key); err != nil {
 		return fail(err)
 	}
 	fmt.Fprintln(e.Stdout, e.Lang.T("importRestoredLive", who))
@@ -353,7 +376,7 @@ func repairAccount(e Env, p provider, m *swap.Manager, args []string) error {
 	if len(args) != 2 {
 		return usageError(e.Lang.T("needsArgs", "repair", 2))
 	}
-	r, err := m.S.Load()
+	r, err := m.Registry()
 	if err != nil {
 		return err
 	}
@@ -368,8 +391,7 @@ func repairAccount(e Env, p provider, m *swap.Manager, args []string) error {
 	}
 	var match []byte
 	for _, en := range bundle[p.name] {
-		id, err := m.P.Identify(en.Snapshot)
-		if err != nil || id.Key != target.Key {
+		if !m.Owns(target.Key, en.Snapshot) {
 			continue
 		}
 		if match != nil {

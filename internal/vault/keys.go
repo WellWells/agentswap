@@ -181,8 +181,16 @@ func machineID() string {
 	return ""
 }
 
-func newDarwin(dir string, run execx.Runner) Vault { return newKeyed(keychainKey{run: run, dir: dir}) }
+func newShared(dir string, sources ...keySource) Vault {
+	k := newKeyed(sources...)
+	k.lock = filepath.Join(dir, ".vault.lock")
+	return k
+}
+
+func newDarwin(dir string, run execx.Runner) Vault {
+	return newShared(dir, keychainKey{run: run, dir: dir})
+}
 
 func newLinux(dir string, warn io.Writer, run execx.Runner, id func() string) Vault {
-	return newKeyed(secretToolKey{run: run, dir: dir}, fileKey{dir: dir, warn: warn, machineID: id})
+	return newShared(dir, secretToolKey{run: run, dir: dir}, fileKey{dir: dir, warn: warn, machineID: id})
 }

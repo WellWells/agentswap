@@ -117,6 +117,7 @@ const (
 	sessionDirEnv   = "AGENTSWAP_CLAUDE_SESSION_DIR"
 	parentConfigEnv = "AGENTSWAP_CLAUDE_PARENT_CONFIG_DIR"
 	parentSecureEnv = "AGENTSWAP_CLAUDE_PARENT_SECURE_DIR"
+	parentEmptyEnv  = "AGENTSWAP_CLAUDE_PARENT_SECURE_EMPTY"
 )
 
 func sessionManagementEnv(e Env) Env {
@@ -138,6 +139,16 @@ func sessionManagementEnv(e Env) Env {
 			return getenv(parentSecureEnv)
 		}
 		return getenv(key)
+	}
+	lookup := e.Lookup
+	e.Lookup = func(key string) (string, bool) {
+		switch {
+		case key == secureEnv:
+			return "", getenv(parentEmptyEnv) == "1"
+		case key == configEnv || lookup == nil:
+			return "", false
+		}
+		return lookup(key)
 	}
 	return e
 }
@@ -175,6 +186,11 @@ func prepareSession(e Env, m *swap.Manager, account store.Account, args []string
 	childEnv := []string{configEnv + "=" + dir, secureEnv + "=" + dir, sessionDirEnv + "=" + dir,
 		"AGENTSWAP_HOME=" + filepath.Dir(filepath.Dir(filepath.Dir(dir))),
 		"ANTHROPIC_CONFIG_DIR=" + filepath.Join(dir, "anthropic")}
+	empty := ""
+	if v, set := parent.lookup(secureEnv); set && v == "" {
+		empty = "1"
+	}
+	childEnv = append(childEnv, parentEmptyEnv+"="+empty)
 	for _, pair := range [][2]string{{configEnv, parentConfigEnv}, {secureEnv, parentSecureEnv}} {
 		value := parent.Getenv(pair[0])
 		if value != "" {

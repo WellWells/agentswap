@@ -104,6 +104,11 @@ func (p Provider) baseURL(active bool) string {
 	return DefaultBaseURL
 }
 
+func (p Provider) isLive(snap []byte) bool {
+	b, err := os.ReadFile(p.AuthPath())
+	return err == nil && bytes.Equal(b, snap)
+}
+
 func usageURL(base string) string {
 	base = strings.TrimRight(base, "/")
 	if (strings.HasPrefix(base, "https://chatgpt.com") || strings.HasPrefix(base, "https://chat.openai.com")) && !strings.Contains(base, "/backend-api") {
@@ -124,7 +129,7 @@ func (p Provider) UsageWithRefresh(ctx context.Context, snap []byte, active bool
 	if err != nil {
 		return swap.Usage{}, nil, err
 	}
-	base := p.baseURL(active)
+	base := p.baseURL(active && p.isLive(snap))
 	var refreshed []byte
 	renew := func() error {
 		b, err := p.refreshTokens(ctx, snap, c.refresh)

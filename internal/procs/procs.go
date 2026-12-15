@@ -164,31 +164,32 @@ func (s System) Find(names, skipPaths []string) ([]Proc, error) {
 	return filter(all, names, skipPaths, os.Getpid(), sessions), nil
 }
 
-func (s System) remaining(ps []Proc) []Proc {
+func (s System) remaining(ps []Proc) ([]Proc, error) {
 	all, err := list(s.runner())
 	if err != nil {
-		return ps
+		return nil, err
 	}
-	alive := map[int]string{}
+	alive := map[int]Proc{}
 	for _, p := range all {
-		alive[p.PID] = baseName(p.Name)
+		alive[p.PID] = p
 	}
 	var out []Proc
 	for _, p := range ps {
-		if n, ok := alive[p.PID]; ok && n == baseName(p.Name) {
+		if n, ok := alive[p.PID]; ok && baseName(n.Name) == baseName(p.Name) && (p.started == 0 || n.started == p.started) {
 			out = append(out, p)
 		}
 	}
-	return out
+	return out, nil
 }
 
-func (s System) waitGone(ps []Proc, d time.Duration) []Proc {
+func (s System) waitGone(ps []Proc, d time.Duration) ([]Proc, error) {
 	deadline := time.Now().Add(d)
 	for {
-		ps = s.remaining(ps)
-		if len(ps) == 0 || time.Now().After(deadline) {
-			return ps
+		left, err := s.remaining(ps)
+		if err != nil || len(left) == 0 || time.Now().After(deadline) {
+			return left, err
 		}
+		ps = left
 		time.Sleep(200 * time.Millisecond)
 	}
 }
@@ -198,16 +199,26 @@ func (s System) Stop(ps []Proc) error {
 	if wait == 0 {
 		wait = 5 * time.Second
 	}
+	ps, err := s.remaining(ps)
+	if err != nil {
+		return err
+	}
 	for _, p := range ps {
 		terminate(s.runner(), p.PID)
 	}
-	left := s.waitGone(ps, wait)
+	left, err := s.waitGone(ps, wait)
+	if err != nil {
+		return err
+	}
 	for _, p := range left {
 		if proc, err := os.FindProcess(p.PID); err == nil {
 			proc.Kill()
 		}
 	}
-	left = s.waitGone(left, 2*time.Second)
+	left, err = s.waitGone(left, 2*time.Second)
+	if err != nil {
+		return err
+	}
 	if len(left) > 0 {
 		pids := make([]string, len(left))
 		for i, p := range left {

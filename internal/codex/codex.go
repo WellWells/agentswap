@@ -83,14 +83,16 @@ func Identify(b []byte) (swap.Identity, error) {
 	var a struct {
 		APIKey *string `json:"OPENAI_API_KEY"`
 		Tokens *struct {
-			IDToken   string `json:"id_token"`
-			AccountID string `json:"account_id"`
+			IDToken      string `json:"id_token"`
+			AccessToken  string `json:"access_token"`
+			RefreshToken string `json:"refresh_token"`
+			AccountID    string `json:"account_id"`
 		} `json:"tokens"`
 	}
 	if err := json.Unmarshal(b, &a); err != nil {
 		return swap.Identity{}, fmt.Errorf("auth.json: %w", err)
 	}
-	if a.Tokens != nil && a.Tokens.IDToken != "" {
+	if a.Tokens != nil && a.Tokens.IDToken != "" && a.Tokens.AccessToken+a.Tokens.RefreshToken != "" {
 		var c struct {
 			Email string `json:"email"`
 			Sub   string `json:"sub"`

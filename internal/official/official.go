@@ -90,6 +90,9 @@ func (d *Detector) loadCache() map[string]tool {
 	if b, err := os.ReadFile(d.Cache); err == nil {
 		json.Unmarshal(b, &m)
 	}
+	if m == nil {
+		return map[string]tool{}
+	}
 	return m
 }
 

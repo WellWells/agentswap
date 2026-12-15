@@ -17,7 +17,7 @@ import (
 var (
 	ErrLoginChanged     = errors.New("the current agy login changed during backup; run login again")
 	ErrRunning          = errors.New("agy is running; close every agy process before switching accounts")
-	ErrUnsupportedLogin = errors.New("this agy login has no refresh token or Google account id; sign in to agy again")
+	ErrUnsupportedLogin = errors.New("this agy login has no refresh token or Google account email; sign in to agy again")
 )
 
 const (
@@ -100,9 +100,10 @@ type token struct {
 }
 
 type creds struct {
-	Token      token  `json:"token"`
-	IDToken    string `json:"id_token"`
-	AuthMethod string `json:"auth_method"`
+	Token        token  `json:"token"`
+	IDToken      string `json:"id_token"`
+	IDTokenEmail string `json:"id_token_email"`
+	AuthMethod   string `json:"auth_method"`
 }
 
 func parse(b []byte) (creds, error) {
@@ -138,10 +139,29 @@ func Identify(b []byte) (swap.Identity, error) {
 		return swap.Identity{}, err
 	}
 	sub, email := claims(c.IDToken)
-	if sub == "" || c.Token.RefreshToken == "" {
+	if email == "" {
+		email = c.IDTokenEmail
+	}
+	id := strings.ToLower(email)
+	if id == "" {
+		id = sub
+	}
+	if id == "" || c.Token.RefreshToken == "" {
 		return swap.Identity{}, ErrUnsupportedLogin
 	}
-	return swap.Identity{Key: "google:" + sub, Email: email, Mode: "oauth"}, nil
+	return swap.Identity{Key: "google:" + id, Email: email, Mode: "oauth"}, nil
+}
+
+func (p Provider) LegacyKey(b []byte) string {
+	c, err := parse(b)
+	if err != nil {
+		return ""
+	}
+	sub, _ := claims(c.IDToken)
+	if sub == "" {
+		return ""
+	}
+	return "google:" + sub
 }
 
 func (p Provider) Identify(b []byte) (swap.Identity, error) { return Identify(b) }

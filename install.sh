@@ -42,6 +42,7 @@ fi
 
 tar -xzf "$tmp/$asset" -C "$tmp"
 mkdir -p "$dir"
+dir="$(CDPATH= cd -- "$dir" && pwd)"
 install -m 0755 "$tmp/agentswap" "$dir/agentswap"
 if [ "$os" = darwin ]; then
   xattr -d com.apple.quarantine "$dir/agentswap" 2>/dev/null || true

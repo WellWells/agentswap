@@ -32,13 +32,13 @@ func (m *Manager) repair(key string, raw []byte, onlyDead bool) error {
 		if err != nil {
 			return err
 		}
-		if id.Key != key {
+		if !m.Owns(key, raw) {
 			return ErrMismatch
 		}
 		if err := m.checkOtherAccounts(r, key, raw, true); err != nil {
 			return err
 		}
-		l, err := m.readLive()
+		l, err := m.readLive(r)
 		if err != nil {
 			return err
 		}
@@ -47,19 +47,22 @@ func (m *Manager) repair(key string, raw []byte, onlyDead bool) error {
 		} else if l.idErr != nil {
 			return l.idErr
 		}
-		if l.ok() && l.id.Key == key {
+		if l.ok() && (l.id.Key == key || l.id.Key == id.Key) {
 			return ErrRepairLive
 		}
 		if sl, ok := m.P.(SameLogin); ok && l.ok() && sl.SameLogin(l.raw, raw) {
 			return ErrMismatch
 		}
-		raw, err = m.accountSnapshot(raw)
+		raw, err := m.accountSnapshot(raw)
 		if err != nil {
 			return err
 		}
 		old, err := m.S.ReadSnapshot(key)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
+		}
+		if old != nil && m.otherOwner(old, raw) {
+			return ErrMismatch
 		}
 		dead := false
 		if old != nil {

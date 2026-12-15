@@ -7,6 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
+
+	"github.com/WellWells/agentswap/internal/fsx"
 )
 
 const Magic = "AGSV1"
@@ -84,6 +87,7 @@ type keySource interface {
 
 type keyed struct {
 	sources []keySource
+	lock    string
 	mu      sync.Mutex
 	cache   map[byte][]byte
 }
@@ -97,6 +101,13 @@ func (k *keyed) keyFor(s keySource, create bool) ([]byte, error) {
 	defer k.mu.Unlock()
 	if key, ok := k.cache[s.scheme()]; ok {
 		return key, nil
+	}
+	if create && k.lock != "" {
+		l, err := fsx.Acquire(k.lock, 15*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		defer l.Release()
 	}
 	key, err := s.key(create)
 	if err != nil {

@@ -353,7 +353,7 @@ func (p Provider) applyTokens(snap []byte, access, refresh, idToken string, expi
 	if err != nil {
 		return nil, err
 	}
-	if idToken != "" {
+	if _, ok, _ := jsonx.Get(snap, "id_token"); ok && idToken != "" {
 		out = set(out, "id_token", idToken)
 	}
 	return out, err

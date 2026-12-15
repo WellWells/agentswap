@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -98,10 +100,86 @@ func (m *Manager) withLocks(fn func(r *store.Registry, release func()) error) er
 		}
 	}
 	defer release()
+	if err := m.rekey(r); err != nil {
+		return err
+	}
 	return fn(r, release)
 }
 
-func (m *Manager) readLive() (live, error) {
+func (m *Manager) legacyKey(raw []byte) string {
+	if p, ok := m.P.(interface{ LegacyKey([]byte) string }); ok {
+		return p.LegacyKey(raw)
+	}
+	return ""
+}
+
+func (m *Manager) otherOwner(saved, incoming []byte) bool {
+	a, b := m.legacyKey(saved), m.legacyKey(incoming)
+	return a != "" && b != "" && a != b
+}
+
+func (m *Manager) Owns(key string, raw []byte) bool {
+	id, err := m.P.Identify(raw)
+	return err == nil && (id.Key == key || m.legacyKey(raw) == key)
+}
+
+func (m *Manager) rekey(r *store.Registry) error {
+	moved := map[string]string{}
+	var stale []string
+	for i, a := range r.Accounts {
+		raw, err := m.S.ReadSnapshot(a.Key)
+		if err != nil {
+			continue
+		}
+		old := m.legacyKey(raw)
+		if old == "" {
+			continue
+		}
+		if a.Key == old {
+			id, err := m.P.Identify(raw)
+			if err != nil || r.Index(id.Key) >= 0 {
+				continue
+			}
+			if err := m.S.WriteSnapshot(id.Key, raw); err != nil {
+				return err
+			}
+			r.Accounts[i].Key = id.Key
+			if r.Active == old {
+				r.Active = id.Key
+			}
+			if r.Previous == old {
+				r.Previous = id.Key
+			}
+			moved[old] = id.Key
+		}
+		if r.Index(old) < 0 {
+			stale = append(stale, old)
+		}
+	}
+	if len(moved) > 0 {
+		if err := m.S.Save(r); err != nil {
+			return err
+		}
+	}
+	for from, to := range moved {
+		os.Rename(m.usageCachePath(from), m.usageCachePath(to))
+	}
+	for _, key := range stale {
+		m.S.DeleteSnapshot(key)
+	}
+	return nil
+}
+
+func (m *Manager) Registry() (*store.Registry, error) {
+	var out *store.Registry
+	err := m.withLocks(func(r *store.Registry, _ func()) error {
+		out = r
+		return nil
+	})
+	return out, err
+}
+
+func (m *Manager) readLive(r *store.Registry) (live, error) {
 	raw, err := m.P.ReadLive()
 	if errors.Is(err, fs.ErrNotExist) {
 		return live{}, nil
@@ -110,11 +188,14 @@ func (m *Manager) readLive() (live, error) {
 		return live{}, err
 	}
 	id, idErr := m.P.Identify(raw)
+	if old := m.legacyKey(raw); idErr == nil && old != "" && r.Index(old) >= 0 {
+		id.Key = old
+	}
 	return live{raw: raw, id: id, idErr: idErr}, nil
 }
 
 func (m *Manager) sync(r *store.Registry) (live, error) {
-	l, err := m.readLive()
+	l, err := m.readLive(r)
 	if err != nil || !l.ok() {
 		return l, err
 	}
@@ -141,6 +222,10 @@ func (m *Manager) sync(r *store.Registry) (live, error) {
 		return l, nil
 	}
 	if !bytes.Equal(old, raw) {
+		if m.otherOwner(old, raw) {
+			l.idErr = fmt.Errorf("%w: %s", ErrMismatch, id.Email)
+			return l, nil
+		}
 		if v, ok := m.P.(LoginVerifier); ok {
 			stored, err := m.P.Identify(old)
 			if err != nil || stored.Key != id.Key {
@@ -186,11 +271,10 @@ func (m *Manager) checkOtherAccounts(r *store.Registry, key string, raw []byte, 
 }
 
 func (m *Manager) validateSnapshot(r *store.Registry, key string, raw []byte) error {
-	id, err := m.P.Identify(raw)
-	if err != nil {
+	if _, err := m.P.Identify(raw); err != nil {
 		return err
 	}
-	if id.Key != key {
+	if !m.Owns(key, raw) {
 		return ErrMismatch
 	}
 	return m.checkOtherAccounts(r, key, raw, false)
@@ -460,10 +544,23 @@ func (m *Manager) Adopt(raw []byte, alias string) (store.Account, error) {
 }
 
 func (m *Manager) Switch(q string) (store.Account, bool, error) {
+	return m.switchTo(func(r *store.Registry) (int, error) { return r.Find(q) })
+}
+
+func (m *Manager) SwitchKey(key string) (store.Account, bool, error) {
+	return m.switchTo(func(r *store.Registry) (int, error) {
+		if i := r.Index(key); i >= 0 {
+			return i, nil
+		}
+		return -1, store.ErrNotFound
+	})
+}
+
+func (m *Manager) switchTo(find func(*store.Registry) (int, error)) (store.Account, bool, error) {
 	var out store.Account
 	changed := false
 	err := m.withRegistry(true, func(r *store.Registry, l live) error {
-		i, err := r.Find(q)
+		i, err := find(r)
 		if err != nil {
 			return err
 		}
@@ -554,12 +651,24 @@ func (m *Manager) Remove(q string) (store.Account, error) {
 			return err
 		}
 		out = r.Accounts[i]
+		if raw, err := m.S.ReadSnapshot(out.Key); err == nil {
+			if old := m.legacyKey(raw); old != "" && r.Index(old) < 0 {
+				if err := m.S.DeleteSnapshot(old); err != nil {
+					return err
+				}
+			}
+		}
+		before := *r
+		before.Accounts = slices.Clone(r.Accounts)
 		r.Remove(out.Key)
-		if err := m.S.DeleteSnapshot(out.Key); err != nil {
+		if err := m.S.Save(r); err != nil {
 			return err
 		}
+		if err := m.S.DeleteSnapshot(out.Key); err != nil {
+			return errors.Join(err, m.S.Save(&before))
+		}
 		m.removeUsageCache(out.Key)
-		return m.S.Save(r)
+		return nil
 	})
 	return out, err
 }

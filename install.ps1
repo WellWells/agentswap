@@ -22,7 +22,7 @@
         if (-not $expected -or $expected -ne $actual) { throw "checksum mismatch for $asset" }
 
         Expand-Archive (Join-Path $tmp $asset) -DestinationPath $tmp -Force
-        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $dir = (New-Item -ItemType Directory -Force -Path $dir).FullName
         $exe = Join-Path $dir 'agentswap.exe'
         Copy-Item (Join-Path $tmp 'agentswap.exe') $exe -Force
         Unblock-File $exe

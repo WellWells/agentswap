@@ -288,6 +288,16 @@ func (p Provider) WriteLive(b []byte) error {
 	if err != nil {
 		return err
 	}
+	if len(heldLocks(p.GlobalConfig+".lock")) == 0 {
+		if err := os.MkdirAll(p.ConfigDir, 0o700); err != nil {
+			return err
+		}
+		release, err := p.LockLive()
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
 	unlock, err := p.lockStorage()
 	if err != nil {
 		return err
@@ -319,9 +329,12 @@ func (p Provider) WriteLive(b []byte) error {
 	}
 	if err := p.writeConfig(e.OAuthAccount); err != nil {
 		if live != nil {
-			p.writeCreds(live)
+			return errors.Join(err, p.writeCreds(live))
 		}
-		return err
+		if rerr := os.Remove(p.credPath()); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+			err = errors.Join(err, rerr)
+		}
+		return errors.Join(err, p.DeleteSecure())
 	}
 	return nil
 }
