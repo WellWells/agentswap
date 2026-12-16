@@ -208,7 +208,7 @@ func Render(w io.Writer, cards []Card, o Options) {
 	nameWidth = min(nameWidth, available)
 
 	var sections [][]string
-	resets, missing := false, false
+	missing := false
 	for _, group := range groups {
 		sc := sectionColumns(group, cols)
 		width := cells
@@ -216,16 +216,14 @@ func Render(w io.Writer, cards []Card, o Options) {
 			width = cellsWidth(sc)
 		}
 		var lines []string
-		var rs bool
 		if stack {
-			lines, rs = stacked(group, sc, o, p)
+			lines = stacked(group, sc, o, p)
 		} else {
 			var gaps bool
-			lines, rs, gaps = table(group, sc, lay, statusWidth, nameWidth, width, o, p)
+			lines, gaps = table(group, sc, lay, statusWidth, nameWidth, width, o, p)
 			missing = missing || gaps
 		}
 		sections = append(sections, lines)
-		resets = resets || rs
 	}
 	ruleWidth := 0
 	for _, lines := range sections {
@@ -249,9 +247,7 @@ func Render(w io.Writer, cards []Card, o Options) {
 			fmt.Fprintln(w, p.color(colorDim, line))
 		}
 	}
-	if resets {
-		footer(l.T("zoneNote", ZoneLabel(o.Zone, o.Now)))
-	}
+	footer(l.T("queriedAt", o.Now.Format("2006-01-02 15:04:05"), ZoneLabel(o.Zone, o.Now)))
 	if missing {
 		footer(l.T("missingNote"))
 	}
@@ -385,7 +381,7 @@ func cellsWidth(cols []column) int {
 	return n
 }
 
-func table(group []Card, cols []column, lay layout, statusWidth, nameWidth, cells int, o Options, p painter) ([]string, bool, bool) {
+func table(group []Card, cols []column, lay layout, statusWidth, nameWidth, cells int, o Options, p painter) ([]string, bool) {
 	l := o.Lang
 	has := windowKeys(group)
 	accountWidth := nameWidth - statusWidth
@@ -410,7 +406,7 @@ func table(group []Card, cols []column, lay layout, statusWidth, nameWidth, cell
 	if sub = strings.TrimRight(sub, " "); sub != "" {
 		lines = append(lines, p.color(colorDim, sub))
 	}
-	shown, missing := false, false
+	missing := false
 	for _, c := range group {
 		status := ""
 		if c.Active {
@@ -451,7 +447,6 @@ func table(group []Card, cols []column, lay layout, statusWidth, nameWidth, cell
 		}
 		if times = strings.TrimRight(times, " "); times != "" {
 			lines = append(lines, p.color(colorDim, times))
-			shown = true
 		}
 		if tags != "" {
 			lines = append(lines, strings.Repeat(" ", tagIndent)+tags)
@@ -460,7 +455,7 @@ func table(group []Card, cols []column, lay layout, statusWidth, nameWidth, cell
 			lines = append(lines, strings.Repeat(" ", tagIndent)+p.color(colorWarn, l.T("staleReading")))
 		}
 	}
-	return lines, shown, missing
+	return lines, missing
 }
 
 func (c Card) window(key windowKey) *swap.Window {

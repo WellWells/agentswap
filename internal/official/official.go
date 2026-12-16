@@ -17,11 +17,11 @@ import (
 )
 
 const (
-	CodexVersion  = "0.160.1"
-	ClaudeVersion = "2.1.294"
+	CodexVersion  = "0.178.0"
+	ClaudeVersion = "2.1.348"
 	ClaudeAxios   = "axios/1.15.2"
-	AgyVersion    = "1.3.1"
-	AgyBuild      = "994719654"
+	AgyVersion    = "1.5.31"
+	AgyBuild      = "1044443475"
 	CodexOrigin   = "codex_cli_rs"
 )
 

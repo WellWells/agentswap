@@ -48,7 +48,7 @@ func wrapText(text string, width int) []string {
 	return lines
 }
 
-func stacked(group []Card, cols []column, o Options, p painter) ([]string, bool) {
+func stacked(group []Card, cols []column, o Options, p painter) []string {
 	indent := strings.Repeat(" ", min(tagIndent, max(0, o.Width-16)))
 	width := o.Width - len(indent)
 	var lines []string
@@ -57,7 +57,6 @@ func stacked(group []Card, cols []column, o Options, p painter) ([]string, bool)
 			lines = append(lines, indent+p.color(color, line))
 		}
 	}
-	shown := false
 	for i, c := range group {
 		if i > 0 {
 			lines = append(lines, "")
@@ -93,9 +92,8 @@ func stacked(group []Card, cols []column, o Options, p painter) ([]string, bool)
 			}
 			if when := resetsAt(*win, o); when != "" {
 				add(when, colorDim)
-				shown = true
 			}
 		}
 	}
-	return lines, shown
+	return lines
 }

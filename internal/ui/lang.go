@@ -118,7 +118,7 @@ var messages = map[string][3]string{
 	"limitHours":                       {"Used (%dh)", "%d 小時已用", "%d 小时已用"},
 	"limitMinutes":                     {"Used (%dm)", "%d 分鐘已用", "%d 分钟已用"},
 	"fallback":                         {"From local session log · %s", "依本機 session 紀錄・%s", "根据本机 session 记录・%s"},
-	"zoneNote":                         {"Times show when each limit resets (%s)", "時間為各額度的重置時間（%s）", "时间为各额度的重置时间（%s）"},
+	"queriedAt":                        {"Queried at %s (%s)", "查詢時間：%s（%s）", "查询时间：%s（%s）"},
 	"missingNote":                      {"— means no data for that limit", "— 表示沒有該欄資料", "— 表示没有该栏数据"},
 	"loginExpired":                     {"Login expired, log in to this account again", "登入已失效，請重新登入此帳號", "登录已失效，请重新登录此账号"},
 	"noUsage":                          {"No usage data for API key logins", "API key 登入沒有用量資料", "API key 登录没有用量数据"},
